@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Notes App</title>
+  <style>
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; padding: 0; background: #f7f7f8; }
+    header { background: #111827; color: white; padding: 1rem; }
+    main { max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
+    .card { background: white; border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,.08); padding: 1rem; margin-bottom: 1rem; }
+    input, textarea { width: 100%; padding: .75rem; border: 1px solid #e5e7eb; border-radius: 8px; }
+    button { padding: .6rem 1rem; border: 0; border-radius: 8px; background: #2563eb; color: white; cursor: pointer; }
+    button.secondary { background: #6b7280; }
+    .row { display: flex; gap: .5rem; }
+    .grow { flex: 1; }
+    .notes { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem; }
+    .note { border: 1px solid #e5e7eb; border-radius: 10px; padding: .75rem; display: flex; flex-direction: column; gap: .5rem; background: #fff; }
+    .note h3 { margin: 0; }
+    .muted { color: #6b7280; font-size: .9rem; }
+  </style>
+</head>
+<body>
+  <header><h1>📝 Notes</h1></header>
+  <main>
+    <div class="card" id="auth">
+      <h2>Login / Register</h2>
+      <div class="row">
+        <input id="email" placeholder="email@example.com" />
+        <input id="password" type="password" placeholder="password" />
+        <button onclick="register()">Register</button>
+        <button class="secondary" onclick="login()">Login</button>
+      </div>
+      <p class="muted" id="status"></p>
+    </div>
+
+    <div class="card" id="composer" style="display:none;">
+      <h2>New Note</h2>
+      <input id="title" placeholder="Title" />
+      <textarea id="body" placeholder="Write your note..." rows="4"></textarea>
+      <div style="margin-top:.5rem;">
+        <button onclick="createNote()">Add Note</button>
+        <button class="secondary" onclick="logout()">Logout</button>
+      </div>
+    </div>
+
+    <div class="notes" id="notes"></div>
+  </main>
+
+  <script>
+    const api = '/api';
+    let token = localStorage.getItem('token') || null;
+    if (token) { document.getElementById('composer').style.display='block'; loadNotes(); }
+
+    function setStatus(msg) { document.getElementById('status').innerText = msg; }
+
+    async function register() {
+      setStatus('');
+      const email = document.getElementById('email').value;
+      const password = document.getElementById('password').value;
+      const res = await fetch(api + '/register', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({email,password})});
+      const data = await res.json();
+      if (!res.ok) return setStatus(data.error || 'Registration failed');
+      token = data.token; localStorage.setItem('token', token);
+      document.getElementById('composer').style.display='block';
+      setStatus('Registered ✔');
+      loadNotes();
+    }
+    async function login() {
+      setStatus('');
+      const email = document.getElementById('email').value;
+      const password = document.getElementById('password').value;
+      const res = await fetch(api + '/login', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({email,password})});
+      const data = await res.json();
+      if (!res.ok) return setStatus(data.error || 'Login failed');
+      token = data.token; localStorage.setItem('token', token);
+      document.getElementById('composer').style.display='block';
+      setStatus('Logged in ✔');
+      loadNotes();
+    }
+    function logout() {
+      token = null; localStorage.removeItem('token');
+      document.getElementById('composer').style.display='none';
+      document.getElementById('notes').innerHTML = '';
+      setStatus('Logged out');
+    }
+    async function loadNotes() {
+      if (!token) return;
+      const res = await fetch(api + '/notes', { headers: { 'Authorization': 'Bearer ' + token } });
+      const list = await res.json();
+      const box = document.getElementById('notes');
+      box.innerHTML = '';
+      list.forEach(n => {
+        const el = document.createElement('div');
+        el.className = 'note';
+        el.innerHTML = `
+          <h3 contenteditable="true" onblur="updateTitle(${n.id}, this.innerText)">${n.title}</h3>
+          <div class="muted">${new Date(n.updated_at).toLocaleString()}</div>
+          <p contenteditable="true" onblur="updateBody(${n.id}, this.innerText)">${n.body}</p>
+          <button onclick="del(${n.id})">Delete</button>
+        `;
+        box.appendChild(el);
+      });
+    }
+    async function createNote() {
+      const title = document.getElementById('title').value;
+      const body = document.getElementById('body').value;
+      const res = await fetch(api + '/notes', {
+        method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
+        body: JSON.stringify({title, body})
+      });
+      if (res.ok) { document.getElementById('title').value=''; document.getElementById('body').value=''; loadNotes(); }
+    }
+    async function updateTitle(id, title) {
+      await fetch(api + '/notes/' + id, { method:'PUT', headers:{'Content-Type':'application/json','Authorization':'Bearer '+token}, body: JSON.stringify({title, body: ''}) });
+      loadNotes();
+    }
+    async function updateBody(id, body) {
+      const card = event.target.closest('.note');
+      const title = card.querySelector('h3').innerText;
+      await fetch(api + '/notes/' + id, { method:'PUT', headers:{'Content-Type':'application/json','Authorization':'Bearer '+token}, body: JSON.stringify({title, body}) });
+      loadNotes();
+    }
+    async function del(id) {
+      await fetch(api + '/notes/' + id, { method:'DELETE', headers:{'Authorization':'Bearer '+token} });
+      loadNotes();
+    }
+  </script>
+</body>
+</html>

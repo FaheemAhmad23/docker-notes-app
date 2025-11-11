@@ -1,0 +1,44 @@
+version: '3.9'
+services:
+  db:
+    image: mysql:8.0
+    container_name: notes_db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpass
+      MYSQL_DATABASE: notes_app
+      MYSQL_USER: notes_user
+      MYSQL_PASSWORD: notessecret
+    volumes:
+      - db_data:/var/lib/mysql
+    ports:
+      - "3306:3306"
+  api:
+    build: ./backend
+    container_name: notes_api
+    depends_on:
+      - db
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_USER: notes_user
+      DB_PASSWORD: notessecret
+      DB_NAME: notes_app
+      JWT_SECRET: "supersecretjwtkey"
+      NODE_ENV: production
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+  web:
+    image: nginx:alpine
+    container_name: notes_web
+    depends_on:
+      - api
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./frontend:/usr/share/nginx/html:ro
+    ports:
+      - "8080:80"
+    restart: unless-stopped
+volumes:
+  db_data:
